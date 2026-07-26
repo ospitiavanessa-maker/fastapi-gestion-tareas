@@ -1,91 +1,92 @@
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Depends
+from sqlmodel import Session, select
+
+from app.database import crear_tablas, get_session
+from app.models import Usuario, Tarea, Actividad
 from app.schemas import (
-    UsuarioCreate, UsuarioResponse,
+    UsuarioCreate, UsuarioResponse, UsuarioConTareas,
     TareaCreate, TareaResponse,
     ActividadCreate, ActividadResponse,
 )
 
 app = FastAPI(title="Gestión de Tareas y Actividades")
 
-#"Base de datos" en memoria
-usuarios_db: list[dict] = []
-tareas_db: list[dict] = []
-actividades_db: list[dict] = []
 
-# Contadores simples para generar IDs
-usuario_id_counter = 1
-tarea_id_counter = 1
-actividad_id_counter = 1
+@app.on_event("startup")
+def on_startup():
+    crear_tablas()
 
 
 #Endpoints: Usuarios
 @app.post("/usuarios/", response_model=UsuarioResponse)
-def crear_usuario(usuario: UsuarioCreate):
-    global usuario_id_counter
+def crear_usuario(usuario: UsuarioCreate, session: Session = Depends(get_session)):
+    existente = session.exec(
+        select(Usuario).where(Usuario.correo == usuario.correo)
+    ).first()
+    if existente:
+        raise HTTPException(status_code=400, detail="El correo ya está registrado")
 
-    # Validar que el correo sea único
-    for u in usuarios_db:
-        if u["correo"] == usuario.correo:
-            raise HTTPException(status_code=400, detail="El correo ya está registrado")
-
-    nuevo_usuario = usuario.model_dump()
-    nuevo_usuario["id"] = usuario_id_counter
-    usuarios_db.append(nuevo_usuario)
-    usuario_id_counter += 1
-
+    nuevo_usuario = Usuario(**usuario.model_dump())
+    session.add(nuevo_usuario)
+    session.commit()
+    session.refresh(nuevo_usuario)
     return nuevo_usuario
 
 
 @app.get("/usuarios/", response_model=list[UsuarioResponse])
-def listar_usuarios():
-    return usuarios_db
+def listar_usuarios(session: Session = Depends(get_session)):
+    return session.exec(select(Usuario)).all()
+
+
+@app.get("/usuarios/{usuario_id}", response_model=UsuarioConTareas)
+def obtener_usuario(usuario_id: int, session: Session = Depends(get_session)):
+    usuario = session.get(Usuario, usuario_id)
+    if not usuario:
+        raise HTTPException(status_code=404, detail="El usuario indicado no existe")
+    return usuario
+
 
 #Endpoints: Tareas
 @app.post("/tareas/", response_model=TareaResponse)
-def crear_tarea(tarea: TareaCreate):
-    global tarea_id_counter
-
-    # Validar que el usuario_id exista
-    usuario_existe = any(u["id"] == tarea.usuario_id for u in usuarios_db)
-    if not usuario_existe:
+def crear_tarea(tarea: TareaCreate, session: Session = Depends(get_session)):
+    usuario = session.get(Usuario, tarea.usuario_id)
+    if not usuario:
         raise HTTPException(status_code=404, detail="El usuario indicado no existe")
 
-    nueva_tarea = tarea.model_dump()
-    nueva_tarea["id"] = tarea_id_counter
-    tareas_db.append(nueva_tarea)
-    tarea_id_counter += 1
-
+    nueva_tarea = Tarea(**tarea.model_dump())
+    session.add(nueva_tarea)
+    session.commit()
+    session.refresh(nueva_tarea)
     return nueva_tarea
 
 
 @app.get("/tareas/", response_model=list[TareaResponse])
-def listar_tareas():
-    return tareas_db
+def listar_tareas(session: Session = Depends(get_session)):
+    return session.exec(select(Tarea)).all()
 
-#Endoints: Actividades
+
+#Endpoints: Actividades
 @app.post("/tareas/{tarea_id}/actividades/", response_model=ActividadResponse)
-def crear_actividad(tarea_id: int, actividad: ActividadCreate):
-    global actividad_id_counter
-
-    # Validar que la tarea exista
-    tarea_existe = any(t["id"] == tarea_id for t in tareas_db)
-    if not tarea_existe:
+def crear_actividad(tarea_id: int, actividad: ActividadCreate, session: Session = Depends(get_session)):
+    tarea = session.get(Tarea, tarea_id)
+    if not tarea:
         raise HTTPException(status_code=404, detail="La tarea indicada no existe")
 
-    nueva_actividad = actividad.model_dump()
-    nueva_actividad["id"] = actividad_id_counter
-    nueva_actividad["tarea_id"] = tarea_id
-    actividades_db.append(nueva_actividad)
-    actividad_id_counter += 1
-
+    nueva_actividad = Actividad(**actividad.model_dump(), tarea_id=tarea_id)
+    session.add(nueva_actividad)
+    session.commit()
+    session.refresh(nueva_actividad)
     return nueva_actividad
 
 
 @app.put("/actividades/{actividad_id}", response_model=ActividadResponse)
-def cambiar_estado_actividad(actividad_id: int):
-    for actividad in actividades_db:
-        if actividad["id"] == actividad_id:
-            actividad["completada"] = not actividad["completada"]
-            return actividad
+def cambiar_estado_actividad(actividad_id: int, session: Session = Depends(get_session)):
+    actividad = session.get(Actividad, actividad_id)
+    if not actividad:
+        raise HTTPException(status_code=404, detail="La actividad indicada no existe")
 
-    raise HTTPException(status_code=404, detail="La actividad indicada no existe")
+    actividad.completada = not actividad.completada
+    session.add(actividad)
+    session.commit()
+    session.refresh(actividad)
+    return actividad

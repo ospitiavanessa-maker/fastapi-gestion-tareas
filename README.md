@@ -24,3 +24,32 @@ uvicorn app.main:app --reload
 \`\`\`
 
 La documentación interactiva estará disponible en `http://127.0.0.1:8000/docs`.
+
+### Actividad 2 — Versión 1: Persistencia en Memoria (`v-memoria`)
+- Se implementó la API con FastAPI, simulando las tablas `usuarios`, `tareas` y `actividades` mediante listas globales en Python.
+- Se crearon esquemas de Pydantic (`app/schemas.py`) para validar la creación y respuesta de cada entidad.
+- Se valida que el `correo` de cada usuario sea único.
+- Endpoints implementados:
+  - `POST /usuarios/` y `GET /usuarios/`
+  - `POST /tareas/` y `GET /tareas/` (valida que el `usuario_id` exista)
+  - `POST /tareas/{tarea_id}/actividades/` (valida que la tarea exista)
+  - `PUT /actividades/{actividad_id}` (alterna el estado `completada`)
+
+### Actividad 3 — Versión 2: Migración a PostgreSQL (`v-postgres`)
+- Se reemplazó la simulación en memoria por modelos persistentes en PostgreSQL, usando SQLModel (`app/models.py`).
+- Las relaciones `Usuario → Tarea` y `Tarea → Actividad` se implementaron con `Field(foreign_key=...)` y `Relationship`, dejando la integridad referencial a cargo de la base de datos (llaves foráneas nativas).
+- El correo del usuario es único a nivel de base de datos (`Field(unique=True)`).
+- La conexión se configura mediante una variable de entorno `DATABASE_URL` en un archivo `.env` (no versionado).
+- Se implementó `get_session` en `app/database.py`, inyectado con `Depends` en cada endpoint para abrir y cerrar la sesión automáticamente.
+- Se agregó el endpoint `GET /usuarios/{usuario_id}`, que muestra el usuario junto con su lista de tareas.
+
+## Configuración de la base de datos
+
+1. Crear una base de datos en PostgreSQL:
+```sql
+   CREATE DATABASE gestion_tareas;
+```
+2. Crear un archivo `.env` en la raíz del proyecto con:
+DATABASE_URL=postgresql://postgres:1947@localhost:5432/gestion_tareas
+
+3. Al ejecutar `uvicorn app.main:app --reload`, las tablas se crean automáticamente si no existen.

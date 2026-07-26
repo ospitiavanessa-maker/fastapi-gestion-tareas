@@ -1,4 +1,4 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel
 from datetime import date
 from typing import Optional
 
@@ -6,13 +6,13 @@ from typing import Optional
 #Usuario
 class UsuarioCreate(BaseModel):
     nombre: str
-    correo: EmailStr
+    correo: str
 
 
 class UsuarioResponse(BaseModel):
     id: int
     nombre: str
-    correo: EmailStr
+    correo: str
 
 
 #Tarea
@@ -35,6 +35,11 @@ class TareaResponse(BaseModel):
     fecha_inicio: date
     fecha_final: date
     usuario_id: int
+
+
+# Usuario junto con su lista de tareas (para el endpoint de detalle)
+class UsuarioConTareas(UsuarioResponse):
+    tareas: list[TareaResponse] = []
 
 
 #Actividad
