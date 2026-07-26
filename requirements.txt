@@ -1,3 +1,6 @@
 fastapi
 uvicorn[standard]
 pydantic[email]
+sqlmodel
+psycopg2-binary
+python-dotenv
